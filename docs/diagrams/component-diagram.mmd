@@ -1,0 +1,40 @@
+flowchart LR
+    subgraph BIZ["Business modules"]
+        EV["EventService<br/>[events/service.py]"]
+        REG["RegistrationService<br/>[registrations/service.py]"]
+    end
+
+    subgraph NOTIF["Notifications module"]
+        OUTBOX["SqliteOutbox<br/>[outbox.py]<br/>enqueue() inside the caller's transaction"]
+        REM["ReminderJob<br/>[reminders.py]<br/>24 h before start, once per start time"]
+        DISP["NotificationDispatcher<br/>[dispatcher.py]<br/>picks the channel, retries up to 5 times"]
+        PORT["NotificationSender port<br/>send(address, text)"]
+        TGA["TelegramAdapter<br/>[sender.py]"]
+        SMA["SmtpAdapter<br/>[sender.py]<br/>STARTTLS/SSL, login, HTML e-mail"]
+        LINK["TelegramLinkService + Poller<br/>[telegram.py]<br/>one-time /start codes"]
+        ROUTER["Notifications router<br/>[router.py]<br/>status, link, test message"]
+    end
+
+    CONTACTS["UserDirectory<br/>[users/contacts.py]<br/>Telegram chat id or e-mail"]
+    CONFIG["config.py<br/>.env settings"]
+    DB[("SQLite<br/>notification_outbox")]
+    TG["Telegram Bot API"]
+    SMTP["SMTP server"]
+
+    EV -- "enqueue" --> OUTBOX
+    REG -- "enqueue" --> OUTBOX
+    REM -- "enqueue_reminder" --> OUTBOX
+    OUTBOX --> DB
+    DISP -- "pending()" --> OUTBOX
+    DISP -- "contact_for(user)" --> CONTACTS
+    DISP --> PORT
+    PORT --> TGA
+    PORT --> SMA
+    TGA --> TG
+    SMA --> SMTP
+    LINK -- "getUpdates, reply" --> TG
+    LINK -- "link_telegram" --> CONTACTS
+    ROUTER --> LINK
+    ROUTER -- "send_now (test)" --> DISP
+    CONFIG -. "token, SMTP login" .-> TGA
+    CONFIG -. "token, SMTP login" .-> SMA
