@@ -13,7 +13,6 @@ information overload, while club leaders lack a reliable way to manage registrat
 
 | Student ID | Name |
 |---|---|
-| 190107049 | Adilet Kaskatayev |
 | 240107105 | Bakdaulet Karzhaubay |
 | 240107050 | Dastan Tolkynov |
 | 240107104 | Atabek Bakhytzhanov |
