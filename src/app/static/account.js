@@ -88,6 +88,7 @@ export function initAccounts({request, refresh, getState, openPage}) {
           <button id="telegram-connect" type="button" hidden>Link Telegram</button>
           <button id="telegram-unlink" type="button" class="secondary" hidden>Switch to email</button>
           <button id="telegram-refresh" type="button" class="secondary" hidden>Check link status</button>
+          <button id="notification-test" type="button" class="secondary" hidden>Send test message</button>
         </div>
         <p id="telegram-instructions" hidden>
           Open the bot and press Start to finish linking.
@@ -127,6 +128,13 @@ export function initAccounts({request, refresh, getState, openPage}) {
             <label>Club name <input name="name" maxlength="160" required></label>
             <label>Club description <textarea name="description" maxlength="4000"></textarea></label>
             <label>Club organizer <select name="organizer_id" required></select></label>
+            <div class="image-field">
+              <img id="logo-preview" class="logo-preview" alt="" hidden>
+              <label>Club logo (JPG, PNG or WebP, up to 5 MB)
+                <input name="logo" type="file" accept="image/jpeg,image/png,image/webp">
+              </label>
+              <label id="remove-logo-row" class="check" hidden><input name="remove_logo" type="checkbox"> Remove the current logo</label>
+            </div>
             <div class="button-row">
               <button type="submit">Create club</button>
               <button id="cancel-club-edit" type="button" class="secondary" hidden>Cancel edit</button>
@@ -158,6 +166,11 @@ export function initAccounts({request, refresh, getState, openPage}) {
     clubEditor.elements.description.value = club?.description ?? '';
     clubEditor.elements.organizer_id.value = club ? String(club.organizer_id) : '';
     clubEditor.querySelector('button[type="submit"]').textContent = club ? 'Save club' : 'Create club';
+    clubEditor.elements.logo.value = '';
+    clubEditor.elements.remove_logo.checked = false;
+    const logo = club ? getState().media.clubs[club.id] : null;
+    $('remove-logo-row').hidden = !logo;
+    showLogoPreview(logo);
     $('cancel-club-edit').hidden = !club;
     status(clubMessage, '');
   }
@@ -195,7 +208,8 @@ export function initAccounts({request, refresh, getState, openPage}) {
     $('telegram-link').href = url.href;
     $('telegram-instructions').hidden = false;
     const minutes = Math.ceil(link.expires_in / 60);
-    status(telegramMessage, `The link expires in ${minutes} minutes.`);
+    status(telegramMessage, `The link expires in ${minutes} minutes. This page updates after you press Start.`);
+    watchTelegramLink(revision, Date.now() + link.expires_in * 1000);
   });
 
   $('telegram-unlink').onclick = event => run(event.currentTarget, telegramMessage, async () => {
@@ -206,22 +220,58 @@ export function initAccounts({request, refresh, getState, openPage}) {
 
   $('telegram-refresh').onclick = event => run(event.currentTarget, telegramMessage, () => loadTelegram(revision));
 
+  $('notification-test').onclick = event => run(event.currentTarget, telegramMessage, async () => {
+    const result = await request('/api/notifications/test', {method: 'POST'});
+    status(telegramMessage, result.channel === 'telegram'
+      ? 'Test message sent. Check the bot chat in Telegram.'
+      : 'Test message sent. Check your inbox, and the spam folder if it is not there.');
+  });
+
+  let linkWatch = null;
+
+  function watchTelegramLink(currentRevision, until) {
+    clearTimeout(linkWatch);
+    const check = async () => {
+      if (currentRevision !== revision || Date.now() > until) return;
+      const linked = await loadTelegram(currentRevision).catch(() => false);
+      if (linked) {
+        status(telegramMessage, 'Telegram is linked. Your notifications will come to the bot chat.');
+      } else {
+        linkWatch = setTimeout(check, 3000);
+      }
+    };
+    linkWatch = setTimeout(check, 3000);
+  }
+
+  function channelText(telegram) {
+    if (telegram.linked) {
+      return telegram.channel_ready
+        ? 'Telegram is linked as your notification channel.'
+        : 'Telegram is linked, but Telegram delivery is turned off on this server.';
+    }
+    return telegram.channel_ready
+      ? 'Your account email is your notification channel.'
+      : 'Your account email is your notification channel, but e-mail delivery is not set up on this server yet.';
+  }
+
   async function loadTelegram(currentRevision) {
     const state = $('telegram-state');
     try {
       const telegram = await request('/api/notifications/telegram');
-      if (currentRevision !== revision) return;
-      state.textContent = telegram.linked
-        ? 'Telegram is linked as your notification channel.'
-        : 'Your account email is your notification channel.';
+      if (currentRevision !== revision) return false;
+      state.textContent = channelText(telegram);
       $('telegram-connect').hidden = !telegram.enabled || telegram.linked;
       $('telegram-unlink').hidden = !telegram.enabled || !telegram.linked;
       $('telegram-refresh').hidden = !telegram.enabled || telegram.linked;
+      $('notification-test').hidden = !telegram.channel_ready;
       if (telegram.linked || !telegram.enabled) $('telegram-instructions').hidden = true;
+      if (telegram.linked) clearTimeout(linkWatch);
+      return telegram.linked;
     } catch (error) {
-      if (currentRevision !== revision) return;
+      if (currentRevision !== revision) return false;
       state.textContent = error.message;
       $('telegram-refresh').hidden = false;
+      return false;
     }
   }
 
@@ -231,13 +281,43 @@ export function initAccounts({request, refresh, getState, openPage}) {
     status($('settings-message'), 'Settings saved.');
   });
 
-  submit(clubEditor, clubMessage, async data => {
+  let logoUrl = null;
+
+  function showLogoPreview(src) {
+    if (logoUrl) URL.revokeObjectURL(logoUrl);
+    logoUrl = null;
+    const preview = $('logo-preview');
+    preview.hidden = !src;
+    if (src) preview.src = src;
+    else preview.removeAttribute('src');
+  }
+
+  clubEditor.elements.logo.addEventListener('change', () => {
+    const file = clubEditor.elements.logo.files[0];
+    if (!file) return;
+    showLogoPreview(null);
+    logoUrl = URL.createObjectURL(file);
+    $('logo-preview').src = logoUrl;
+    $('logo-preview').hidden = false;
+    clubEditor.elements.remove_logo.checked = false;
+  });
+
+  submit(clubEditor, clubMessage, async ({logo, remove_logo: removeLogo, ...data}) => {
+    const file = logo instanceof File && logo.size ? logo : null;
+    if (file && file.size > 5 * 1024 * 1024) throw new Error('The logo must be 5 MB or smaller.');
     const path = editingClub ? `/api/clubs/${editingClub.id}` : '/api/clubs';
     const method = editingClub ? 'PUT' : 'POST';
-    await request(path, {method, body: {...data, organizer_id: Number(data.organizer_id)}});
+    const club = await request(path, {method, body: {...data, organizer_id: Number(data.organizer_id)}});
+    let note = '';
+    try {
+      if (file) await request(`/api/clubs/${club.id}/logo`, {method: 'PUT', body: file});
+      else if (removeLogo) await request(`/api/clubs/${club.id}/logo`, {method: 'DELETE'});
+    } catch (error) {
+      note = ` The logo was not saved: ${error.message}`;
+    }
     renderClubEditor(null);
     await refresh();
-    status(clubMessage, method === 'POST' ? 'Club created.' : 'Club updated.');
+    status(clubMessage, (method === 'POST' ? 'Club created.' : 'Club updated.') + note, !note);
   });
   $('cancel-club-edit').onclick = () => renderClubEditor(null);
 

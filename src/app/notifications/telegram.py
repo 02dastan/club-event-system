@@ -1,5 +1,6 @@
 """One-time codes and a polling adapter for linking Telegram chats to accounts."""
 import hashlib
+import logging
 import re
 import secrets
 import sqlite3
@@ -7,6 +8,8 @@ import time
 from typing import Callable, ContextManager, Optional, Protocol
 
 from ..users.contacts import UserDirectory
+
+log = logging.getLogger("notifications")
 
 
 class SqliteTelegramLinks:
@@ -96,7 +99,29 @@ class TelegramLinkPoller:
             message = update.get("message", {})
             chat = message.get("chat", {})
             words = message.get("text", "").split()
-            if chat.get("type") == "private" and len(words) == 2 and words[0] == "/start":
-                linked += self._links.consume(words[1], chat["id"])
+            if chat.get("type") == "private":
+                if len(words) == 2 and words[0] == "/start":
+                    ok = self._links.consume(words[1], chat["id"])
+                    linked += ok
+                    self._reply(chat["id"], LINKED if ok else LINK_FAILED)
+                else:
+                    self._reply(chat["id"], HELP)
             self._offset = max(self._offset or 0, update_id + 1)
         return linked
+
+    def _reply(self, chat_id: int, text: str) -> None:
+        send = getattr(self._api, "send_message", None)
+        if send is None:
+            return
+        try:
+            send(chat_id=chat_id, text=text)
+        except Exception:  # a failed reply must not stop linking
+            log.warning("Could not reply to Telegram chat %s.", chat_id)
+
+
+LINKED = ("✅ Your SDU Club Events account is linked. "
+          "Event notifications will now come to this chat.")
+LINK_FAILED = ("⚠️ This link is invalid or has expired. Open your account page on SDU Club Events "
+               "and press \"Link Telegram\" again.")
+HELP = ("👋 This is the SDU Club Events bot. To get event notifications here, open your account "
+        "page on SDU Club Events and press \"Link Telegram\".")

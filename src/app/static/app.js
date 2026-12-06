@@ -2,7 +2,7 @@ import { initAccounts } from './account.js';
 import { initClubs } from './clubs.js';
 
 const byId = (id) => document.getElementById(id);
-const state = { config: {}, account: null, clubs: [], page: 'catalog', catalogPage: 0 };
+const state = { config: {}, account: null, clubs: [], media: { events: {}, clubs: {} }, page: 'catalog', catalogPage: 0 };
 const pageSize = 24;
 const filters = byId('filters');
 const eventForm = byId('create');
@@ -16,8 +16,9 @@ let sessionRequest = 0;
 async function request(path, { method = 'GET', body, signal } = {}) {
   const headers = {};
   if (state.config.demo_mode) headers['X-User-Id'] = byId('user').value;
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(path, { method, headers, body: JSON.stringify(body), signal });
+  const raw = body instanceof Blob;
+  if (body !== undefined) headers['Content-Type'] = raw ? (body.type || 'application/octet-stream') : 'application/json';
+  const response = await fetch(path, { method, headers, body: raw ? body : JSON.stringify(body), signal });
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
@@ -36,6 +37,7 @@ const accounts = initAccounts({ request, refresh, getState, openPage });
 const clubsUi = initClubs({
   request,
   getState,
+  clubBadge,
   openAdmin(club) {
     openPage('admin');
     accounts.editClub(club);
@@ -99,6 +101,7 @@ async function refresh() {
         throw error;
       }),
       request('/api/clubs'),
+      loadMedia(),
     ]);
     if (requestId !== sessionRequest) return;
     if (state.account?.id !== account?.id) stopEditing();
@@ -179,12 +182,65 @@ async function loadEvents() {
   }
 }
 
+// Default pictures by category keyword; an uploaded cover always wins.
+const CATEGORY_IMAGES = [
+  ['hackathon', /hack|jam|coding|programming|code/],
+  ['workshop', /workshop|class|training|lab|course|tutorial|bootcamp/],
+  ['talk', /talk|lecture|seminar|conference|panel|webinar|speech|ted/],
+  ['competition', /competition|contest|tournament|olympiad|championship|cup|robot|chess|quiz|debate/],
+  ['sports', /sport|football|soccer|basketball|volleyball|tennis|run|marathon|fitness|gym|yoga|match/],
+  ['music', /music|concert|band|karaoke|dance|festival|party|dj/],
+  ['arts', /art|paint|draw|photo|design|exhibition|film|cinema|movie|theat|craft/],
+  ['meetup', /meetup|meet|social|network|club|community|gathering|mixer/],
+];
+
+function categoryImage(category = '') {
+  const text = category.toLowerCase();
+  const match = CATEGORY_IMAGES.find(([, pattern]) => pattern.test(text));
+  return `/static/img/${match ? match[0] : 'general'}.jpg`;
+}
+
+function clubBadge(badge, club) {
+  const logo = club && state.media.clubs[club.id];
+  badge.replaceChildren();
+  badge.classList.toggle('has-logo', Boolean(logo));
+  if (logo) {
+    const img = document.createElement('img');
+    img.src = logo;
+    img.alt = '';
+    badge.append(img);
+  } else {
+    badge.textContent = (club?.name || '?').trim().charAt(0).toUpperCase();
+  }
+}
+
+async function loadMedia() {
+  try {
+    state.media = await request('/api/media');
+  } catch {
+    state.media = { events: {}, clubs: {} };  // pictures are optional; the page still works
+  }
+}
+
+function setCover(img, event) {
+  const fallback = categoryImage(event.category);
+  img.onerror = () => {
+    img.onerror = null;
+    img.src = fallback;
+  };
+  img.src = state.media.events[event.id] || fallback;
+}
+
 function eventCard(event) {
   const card = template.content.firstElementChild.cloneNode(true);
   card.querySelector('h3').textContent = event.title;
   card.querySelector('.category').textContent = event.status === 'CANCELLED' ? 'Cancelled' : event.category;
   card.querySelector('.venue').textContent = `${event.venue} · Capacity ${event.capacity}`;
-  card.querySelector('.host').textContent = state.clubs.find((club) => club.id === event.club_id)?.name || `Club #${event.club_id}`;
+  const club = state.clubs.find((item) => item.id === event.club_id);
+  card.querySelector('.host-name').textContent = club?.name || `Club #${event.club_id}`;
+  clubBadge(card.querySelector('.club-badge'), club);
+  setCover(card.querySelector('.event-cover'), event);
+  card.classList.toggle('cancelled', event.status === 'CANCELLED');
   const time = card.querySelector('time');
   time.dateTime = event.starts_at;
   time.textContent = dateFormat.format(new Date(event.starts_at));
@@ -235,6 +291,11 @@ function editEvent(event) {
     eventForm.elements[field].value = event[field];
   }
   eventForm.elements.starts_at.value = event.starts_at.slice(0, 16);
+  eventForm.elements.cover.value = '';
+  eventForm.elements.remove_cover.checked = false;
+  const cover = state.media.events[event.id];
+  byId('remove-cover-row').hidden = !cover;
+  showCoverPreview(cover || categoryImage(event.category));
   byId('create-heading').textContent = 'Edit event';
   byId('save-event').textContent = 'Save changes';
   byId('cancel-edit').hidden = false;
@@ -245,6 +306,8 @@ function editEvent(event) {
 function stopEditing() {
   editId = null;
   eventForm.reset();
+  byId('remove-cover-row').hidden = true;
+  showCoverPreview(null);
   byId('create-heading').textContent = 'Create event';
   byId('save-event').textContent = 'Create event';
   byId('cancel-edit').hidden = true;
@@ -365,19 +428,76 @@ byId('next-page').addEventListener('click', () => {
   loadEvents();
 });
 byId('cancel-edit').addEventListener('click', stopEditing);
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+let previewUrl = null;
+
+function showCoverPreview(src) {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = null;
+  const preview = byId('cover-preview');
+  preview.hidden = !src;
+  if (src) preview.src = src;
+  else preview.removeAttribute('src');
+}
+
+eventForm.elements.cover.addEventListener('change', () => {
+  const file = eventForm.elements.cover.files[0];
+  if (!file) return;
+  showCoverPreview(null);
+  previewUrl = URL.createObjectURL(file);
+  const preview = byId('cover-preview');
+  preview.src = previewUrl;
+  preview.hidden = false;
+  eventForm.elements.remove_cover.checked = false;
+});
+
+async function renderCredits() {
+  try {
+    const response = await fetch('/static/img/credits.json');
+    const credits = await response.json();
+    byId('photo-credits').replaceChildren(...credits.map((item) => {
+      const li = document.createElement('li');
+      const photo = Object.assign(document.createElement('a'), {
+        href: item.source, textContent: item.title, target: '_blank', rel: 'noopener noreferrer',
+      });
+      const license = Object.assign(document.createElement('a'), {
+        href: item.license_url, textContent: item.license, target: '_blank', rel: 'noopener noreferrer',
+      });
+      li.append(photo, ` by ${item.author}, `, license);
+      return li;
+    }));
+  } catch {
+    // The footer link to Openverse is enough when the list cannot load.
+  }
+}
+renderCredits();
 eventForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  const body = Object.fromEntries(new FormData(eventForm));
+  const { cover, remove_cover: removeCover, ...body } = Object.fromEntries(new FormData(eventForm));
   body.capacity = Number(body.capacity);
   body.club_id = Number(body.club_id);
   const status = byId('create-message');
   const id = editId;
+  const file = cover instanceof File && cover.size ? cover : null;
+  if (file && file.size > MAX_IMAGE_BYTES) {
+    show(status, 'The cover image must be 5 MB or smaller.', false);
+    return;
+  }
   action(byId('save-event'), status, async () => {
-    await request(id ? `/api/events/${id}` : '/api/events', {
+    const saved = await request(id ? `/api/events/${id}` : '/api/events', {
       method: id ? 'PUT' : 'POST', body,
     });
+    let note = '';
+    try {
+      if (file) await request(`/api/events/${saved.id}/cover`, { method: 'PUT', body: file });
+      else if (removeCover) await request(`/api/events/${saved.id}/cover`, { method: 'DELETE' });
+    } catch (error) {
+      note = ` The cover image was not saved: ${error.message}`;
+    }
+    await loadMedia();
     stopEditing();
-    show(status, id ? 'Event updated.' : 'Event created.');
+    show(status, (id ? 'Event updated.' : 'Event created.') + note, !note);
     await loadCategories();
     await loadEvents();
   });
