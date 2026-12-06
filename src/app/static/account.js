@@ -204,13 +204,11 @@ export function initAccounts({request, refresh, getState, openPage}) {
   submit(signup, $('signup-message'), data => signIn(signup, '/api/auth/signup', data));
 
   $('sign-out').onclick = event => run(event.currentTarget, accountMessage, async () => {
-    if (!confirmAction('Sign out of this account?')) return;
     await request('/api/auth/logout', {method: 'POST'});
     await refresh();
   });
 
   $('organizer-request').onclick = event => run(event.currentTarget, accountMessage, async () => {
-    if (!confirmAction('Send an organizer access request to the platform administrator?')) return;
     await request('/api/auth/organizer-request', {method: 'POST'});
     await refresh();
     status(accountMessage, 'Organizer request sent.');
@@ -228,7 +226,6 @@ export function initAccounts({request, refresh, getState, openPage}) {
   });
 
   $('telegram-unlink').onclick = event => run(event.currentTarget, telegramMessage, async () => {
-    if (!confirmAction('Switch future notifications to email?')) return;
     await request('/api/notifications/telegram/link', {method: 'DELETE'});
     await loadTelegram(revision);
     status(telegramMessage, 'Future messages will be sent by email.');
@@ -324,8 +321,6 @@ export function initAccounts({request, refresh, getState, openPage}) {
     if (file && file.size > 5 * 1024 * 1024) throw new Error('The logo must be 5 MB or smaller.');
     const path = editingClub ? `/api/clubs/${editingClub.id}` : '/api/clubs';
     const method = editingClub ? 'PUT' : 'POST';
-    const action = editingClub ? 'save changes to this club' : 'create this club';
-    if (!confirmAction(`Confirm ${action}?`)) return;
     const club = await request(path, {method, body: {...data, organizer_id: Number(data.organizer_id)}});
     let note = '';
     try {

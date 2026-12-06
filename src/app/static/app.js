@@ -259,7 +259,6 @@ function catalogCard(event) {
   if (!account || account.role === 'student' || state.config.demo_mode) {
     const register = button(account ? 'Register' : 'Sign in to register', (el) => {
       if (!account) return openPage('login');
-      if (!window.confirm(`Register for “${event.title}”?`)) return;
       return action(el, message, async () => {
         const result = await request(`/api/events/${event.id}/registrations`, { method: 'POST' });
         show(message, result.message);
@@ -496,7 +495,6 @@ eventForm.addEventListener('submit', (event) => {
     return;
   }
   action(byId('save-event'), status, async () => {
-    if (!window.confirm(id ? 'Save changes to this event?' : 'Create this event?')) return;
     const saved = await request(id ? `/api/events/${id}` : '/api/events', {
       method: id ? 'PUT' : 'POST', body,
     });

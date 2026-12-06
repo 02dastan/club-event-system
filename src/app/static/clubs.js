@@ -73,7 +73,6 @@ export function initClubs({ request, getState, openAdmin, clubBadge }) {
         button.type = 'button';
         button.addEventListener('click', async () => {
           const wasMember = memberships.has(club.id);
-          if (wasMember && !window.confirm(`Leave ${club.name}?`)) return;
           button.disabled = true;
           show(message, '');
           try {
