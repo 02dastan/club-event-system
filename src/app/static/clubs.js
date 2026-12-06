@@ -68,6 +68,7 @@ export function initClubs({ request, getState, openAdmin }) {
         button.type = 'button';
         button.addEventListener('click', async () => {
           const wasMember = memberships.has(club.id);
+          if (wasMember && !window.confirm(`Leave ${club.name}?`)) return;
           button.disabled = true;
           show(message, '');
           try {
@@ -140,6 +141,7 @@ export function initClubs({ request, getState, openAdmin }) {
           remove.type = 'button';
           remove.setAttribute('aria-label', `Remove ${member.name} from ${club.name}`);
           remove.addEventListener('click', async () => {
+            if (!window.confirm(`Remove ${member.name} from ${club.name}?`)) return;
             remove.disabled = true;
             show(message, '');
             try {

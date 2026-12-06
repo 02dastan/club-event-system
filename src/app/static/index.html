@@ -40,7 +40,7 @@
   <section data-page="catalog">
     <div id="catalog-layout" class="workspace">
       <section class="panel" aria-labelledby="catalog-heading">
-        <h2 id="catalog-heading">Events</h2>
+        <div class="page-heading"><h2 id="catalog-heading">Events</h2><button type="button" id="new-event" hidden>Create event</button></div>
         <form id="filters" class="filters" role="search" aria-label="Event catalog">
           <label class="search">Search events
             <input id="search" name="q" type="search" maxlength="200" placeholder="Title, description or venue">
@@ -65,8 +65,8 @@
         </div>
       </section>
 
-      <section id="event-editor" class="panel" aria-labelledby="create-heading" hidden>
-        <h2 id="create-heading">Create event</h2>
+      <dialog id="event-editor" class="panel editor-dialog" aria-labelledby="create-heading">
+        <div class="dialog-heading"><h2 id="create-heading">Create event</h2><button type="button" class="secondary" id="close-event" aria-label="Close event form">Close</button></div>
         <form id="create" class="create-form">
           <label>Hosting club <select name="club_id" required></select></label>
           <label>Title <input name="title" maxlength="200" required></label>
@@ -77,11 +77,11 @@
           <label>Capacity <input name="capacity" type="number" min="1" value="30" required></label>
           <div class="button-row">
             <button type="submit" id="save-event">Create event</button>
-            <button type="button" class="secondary" id="cancel-edit" hidden>Stop editing</button>
+            <button type="button" class="secondary" id="cancel-edit">Cancel</button>
           </div>
         </form>
         <p id="create-message" class="message" role="status"></p>
-      </section>
+      </dialog>
     </div>
   </section>
 
@@ -92,6 +92,8 @@
   </section>
 
   <section data-page="clubs" id="clubs-page" hidden></section>
+  <section data-page="login" id="login-page" hidden></section>
+  <section data-page="signup" id="signup-page" hidden></section>
   <section data-page="account" id="account-page" hidden></section>
   <section data-page="admin" id="admin-page" hidden></section>
 
