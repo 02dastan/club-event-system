@@ -57,6 +57,21 @@ Expected result: all tests pass (70 at Milestone 4). Tests use temporary databas
 
 ## 5. Start
 
+For real accounts, create the initial administrator by setting both variables before the first start.
+On macOS/Linux, for example:
+
+```bash
+export CLUB_EVENTS_ADMIN_EMAIL=admin@example.com
+printf 'Initial administrator password: '
+IFS= read -rs CLUB_EVENTS_ADMIN_PASSWORD
+printf '\n'
+export CLUB_EVENTS_ADMIN_PASSWORD
+```
+
+Use a unique password of at least 12 characters. These variables bootstrap an administrator only if one
+does not already exist; do not commit the password. PowerShell users can set these variables in their
+session before starting. The notification settings are optional for the core application.
+
 ```bash
 uvicorn app.main:create_app --factory --app-dir src
 ```

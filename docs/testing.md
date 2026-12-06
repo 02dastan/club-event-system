@@ -2,7 +2,9 @@
 
 **Command:** `python -m pytest -v` (from the repository root, after `pip install -r requirements.txt`)
 
-**Result at Milestone 4:** `70 passed`
+**Verified result:** `70 passed, 1 warning in 5.30s` on macOS, Python 3.13.12 and pytest 8.3.4,
+using the dependencies in `requirements.txt` at commit `a0846a81dba2a6500ab43bdae5a1c32dd12c1911`.
+The warning is an AnyIO deprecation warning from Starlette's test client.
 
 ## Required test types
 

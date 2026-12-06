@@ -133,8 +133,8 @@ src/app/
 tests/               automated tests
 ```
 
-Each module follows the layers controller (router) -> service -> repository.
-A module uses another module only through its service (see selected architecture).
+The business modules generally use router, service and repository layers. The composition root wires
+shared database access, callbacks between services, and an in-process event bus.
 
 ## Architecture documents
 

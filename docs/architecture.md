@@ -1,8 +1,9 @@
 # Architecture (Milestone 4)
 
 **Style:** modular monolith. One FastAPI process with modules Users, Clubs, Events, Registrations,
-Notifications, Media and Statistics. Each module has router -> service -> repository layers, owns its tables,
-and uses other modules only through their services. Messages leave the system only through the Notifications
+Notifications, Media and Statistics. Business modules have router, service and repository layers where
+applicable and own their tables. The composition root also wires cross-module
+callbacks, a shared database and an in-process event bus. Messages leave the system through the Notifications
 module (transactional outbox, ADR-001).
 
 ## Diagrams
@@ -38,4 +39,4 @@ module (transactional outbox, ADR-001).
 |---|---|---|
 | Dastan Tolkynov (240107050) | Milestone 3 prototype and tests; `EventCreated` domain event and club statistics; Telegram and e-mail connection (`.env`, SMTP login, bot replies, test message); Media module with covers, logos and photos; Milestone 4 documentation. | [a8998b3](https://github.com/02dastan/club-event-system/commit/a8998b3), [3d0ec97](https://github.com/02dastan/club-event-system/commit/3d0ec97), [a7a78bd](https://github.com/02dastan/club-event-system/commit/a7a78bd) |
 | Bakdaulet Karzhaubay (240107105) | Accounts and sessions, sign-up, admin page, club management, event edit and cancel, reminders, Telegram linking; event catalog search and mobile layout. | [eeb93f8](https://github.com/02dastan/club-event-system/commit/eeb93f8), [e2ce6b0](https://github.com/02dastan/club-event-system/commit/e2ce6b0) |
-| Atabek Bakhytzhanov (240107104) | Separate sign-in and sign-up pages, editor dialogs, confirmations for destructive actions; denied-access counter; Milestone 1-2 materials. | [da988c6](https://github.com/02dastan/club-event-system/commit/da988c6), [f3f8a5d](https://github.com/02dastan/club-event-system/commit/f3f8a5d), [62979b4](https://github.com/02dastan/club-event-system/commit/62979b4) |
+| Atabek Bakhytzhanov (240107104) | Separate sign-in and sign-up pages, editor dialogs, confirmations for destructive actions; denied-access counter; Milestone 1-2 materials; Milestone 4 diagram images. | [da988c6](https://github.com/02dastan/club-event-system/commit/da988c6), [62979b4](https://github.com/02dastan/club-event-system/commit/62979b4), [7d7b52c](https://github.com/02dastan/club-event-system/commit/7d7b52c) |
