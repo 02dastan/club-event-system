@@ -45,10 +45,14 @@ function button(label, action) {
   return element;
 }
 
+function confirmAction(message) {
+  return window.confirm(message);
+}
+
 export function initAccounts({request, refresh, getState, openPage}) {
-  document.getElementById('account-page').innerHTML = `
-    <div id="account-guest" class="workspace manage-mode">
-      <section class="panel" aria-labelledby="signin-heading">
+  document.getElementById('login-page').innerHTML = `
+    <div class="workspace">
+      <section class="panel auth-panel" aria-labelledby="signin-heading">
         <h2 id="signin-heading">Sign in</h2>
         <form id="login-form" class="create-form">
           <label>Email <input name="email" type="email" autocomplete="username" maxlength="254" required></label>
@@ -56,8 +60,13 @@ export function initAccounts({request, refresh, getState, openPage}) {
           <button type="submit">Sign in</button>
         </form>
         <p id="login-message" class="message" role="status"></p>
+        <p id="signup-link" class="auth-switch">Don't have an account? <button type="button" class="text-button" data-open="signup">Create an account</button></p>
       </section>
-      <section id="signup-panel" class="panel" aria-labelledby="signup-heading">
+    </div>
+  `;
+  document.getElementById('signup-page').innerHTML = `
+    <div class="workspace">
+      <section id="signup-panel" class="panel auth-panel" aria-labelledby="signup-heading">
         <h2 id="signup-heading">Create an account</h2>
         <form id="signup-form" class="create-form">
           <label>Name <input name="name" autocomplete="name" maxlength="100" required></label>
@@ -67,8 +76,11 @@ export function initAccounts({request, refresh, getState, openPage}) {
           <button type="submit">Create account</button>
         </form>
         <p id="signup-message" class="message" role="status"></p>
+        <p class="auth-switch">Already have an account? <button type="button" class="text-button" data-open="login">Sign in</button></p>
       </section>
     </div>
+  `;
+  document.getElementById('account-page').innerHTML = `
     <div id="account-member" class="workspace manage-mode" hidden>
       <section class="panel" aria-labelledby="account-heading">
         <h2 id="account-heading">Your account</h2>
@@ -122,8 +134,9 @@ export function initAccounts({request, refresh, getState, openPage}) {
           </form>
           <p id="settings-message" class="message" role="status"></p>
         </section>
-        <section class="panel" aria-labelledby="club-editor-heading">
-          <h2 id="club-editor-heading">Create club</h2>
+        <section class="panel"><h2>Clubs</h2><div class="button-row club-action"><button id="new-club" type="button">Create club</button></div></section>
+        <dialog id="club-dialog" class="panel editor-dialog" aria-labelledby="club-editor-heading">
+          <div class="dialog-heading"><h2 id="club-editor-heading">Create club</h2><button id="close-club" type="button" class="secondary" aria-label="Close club form">Close</button></div>
           <form id="club-editor" class="create-form">
             <label>Club name <input name="name" maxlength="160" required></label>
             <label>Club description <textarea name="description" maxlength="4000"></textarea></label>
@@ -137,11 +150,11 @@ export function initAccounts({request, refresh, getState, openPage}) {
             </div>
             <div class="button-row">
               <button type="submit">Create club</button>
-              <button id="cancel-club-edit" type="button" class="secondary" hidden>Cancel edit</button>
+              <button id="cancel-club-edit" type="button" class="secondary">Cancel</button>
             </div>
           </form>
           <p id="club-editor-message" class="message" role="status"></p>
-        </section>
+        </dialog>
       </div>
     </div>
   `;
@@ -171,13 +184,13 @@ export function initAccounts({request, refresh, getState, openPage}) {
     const logo = club ? getState().media.clubs[club.id] : null;
     $('remove-logo-row').hidden = !logo;
     showLogoPreview(logo);
-    $('cancel-club-edit').hidden = !club;
     status(clubMessage, '');
   }
 
   function editClub(club) {
     renderClubEditor(club);
     if (getState().page !== 'admin') openPage('admin');
+    if (!$('club-dialog').open) $('club-dialog').showModal();
     clubEditor.elements.name.focus();
   }
 
@@ -191,11 +204,13 @@ export function initAccounts({request, refresh, getState, openPage}) {
   submit(signup, $('signup-message'), data => signIn(signup, '/api/auth/signup', data));
 
   $('sign-out').onclick = event => run(event.currentTarget, accountMessage, async () => {
+    if (!confirmAction('Sign out of this account?')) return;
     await request('/api/auth/logout', {method: 'POST'});
     await refresh();
   });
 
   $('organizer-request').onclick = event => run(event.currentTarget, accountMessage, async () => {
+    if (!confirmAction('Send an organizer access request to the platform administrator?')) return;
     await request('/api/auth/organizer-request', {method: 'POST'});
     await refresh();
     status(accountMessage, 'Organizer request sent.');
@@ -213,6 +228,7 @@ export function initAccounts({request, refresh, getState, openPage}) {
   });
 
   $('telegram-unlink').onclick = event => run(event.currentTarget, telegramMessage, async () => {
+    if (!confirmAction('Switch future notifications to email?')) return;
     await request('/api/notifications/telegram/link', {method: 'DELETE'});
     await loadTelegram(revision);
     status(telegramMessage, 'Future messages will be sent by email.');
@@ -276,6 +292,7 @@ export function initAccounts({request, refresh, getState, openPage}) {
   }
 
   submit(settings, $('settings-message'), async data => {
+    if (data.signup_enabled === 'false' && !confirmAction('Close account sign-up for new users?')) return;
     await request('/api/admin/settings', {method: 'PATCH', body: {signup_enabled: data.signup_enabled === 'true'}});
     await refresh();
     status($('settings-message'), 'Settings saved.');
@@ -307,6 +324,8 @@ export function initAccounts({request, refresh, getState, openPage}) {
     if (file && file.size > 5 * 1024 * 1024) throw new Error('The logo must be 5 MB or smaller.');
     const path = editingClub ? `/api/clubs/${editingClub.id}` : '/api/clubs';
     const method = editingClub ? 'PUT' : 'POST';
+    const action = editingClub ? 'save changes to this club' : 'create this club';
+    if (!confirmAction(`Confirm ${action}?`)) return;
     const club = await request(path, {method, body: {...data, organizer_id: Number(data.organizer_id)}});
     let note = '';
     try {
@@ -316,10 +335,15 @@ export function initAccounts({request, refresh, getState, openPage}) {
       note = ` The logo was not saved: ${error.message}`;
     }
     renderClubEditor(null);
+    $('club-dialog').close();
     await refresh();
-    status(clubMessage, (method === 'POST' ? 'Club created.' : 'Club updated.') + note, !note);
+    status(adminMessage, (method === 'POST' ? 'Club created.' : 'Club updated.') + note, !note);
   });
-  $('cancel-club-edit').onclick = () => renderClubEditor(null);
+  function closeClubEditor() { $('club-dialog').close(); renderClubEditor(null); }
+  $('new-club').onclick = () => { renderClubEditor(null); $('club-dialog').showModal(); clubEditor.elements.name.focus(); };
+  $('close-club').onclick = closeClubEditor;
+  $('cancel-club-edit').onclick = closeClubEditor;
+  $('club-dialog').addEventListener('cancel', () => renderClubEditor(null));
 
   function adminCard(user, currentUser) {
     const card = document.createElement('article');
@@ -337,6 +361,7 @@ export function initAccounts({request, refresh, getState, openPage}) {
       actions.className = 'button-row';
       for (const [approved, label] of [[true, 'Approve'], [false, 'Decline']]) {
         actions.append(button(label, event => run(event.currentTarget, adminMessage, async () => {
+          if (!confirmAction(`${label} this organizer request?`)) return;
           await request(`/api/admin/organizer-requests/${user.id}`, {method: 'PATCH', body: {approved}});
           await refresh();
           status(adminMessage, approved ? 'Organizer approved.' : 'Request declined.');
@@ -363,6 +388,7 @@ export function initAccounts({request, refresh, getState, openPage}) {
       label.append(select);
       form.append(label, save);
       submit(form, adminMessage, async data => {
+        if (!confirmAction(`Change ${user.name}'s role to ${roleName(data.role)}?`)) return;
         await request(`/api/admin/users/${user.id}`, {method: 'PATCH', body: data});
         await refresh();
         status(adminMessage, 'Role updated.');
@@ -412,10 +438,8 @@ export function initAccounts({request, refresh, getState, openPage}) {
       renderClubEditor(null);
     }
     $('account-demo-hint').hidden = !demoMode || !!account;
-    $('account-guest').hidden = !!account || !!demoMode;
     $('account-member').hidden = !account;
-    $('signup-panel').hidden = config?.signup_enabled === false;
-    $('account-guest').classList.toggle('manage-mode', !$('signup-panel').hidden);
+    $('signup-link').hidden = config?.signup_enabled === false;
     if (!account) return;
     $('account-name').textContent = `${account.name} · ${roleName(account.role)}`;
     $('account-email').textContent = account.email;

@@ -83,11 +83,11 @@ function updateControls() {
   byId('outbox-nav').hidden = !state.config.demo_mode;
   byId('account-button').hidden = state.config.demo_mode;
   byId('account-button').textContent = state.account ? state.account.name : 'Sign in';
+  byId('account-button').dataset.open = state.account ? 'account' : 'login';
   for (const nav of document.querySelectorAll('[data-role]')) nav.hidden = nav.dataset.role !== role;
   setOptions(byId('club-filter'), [['', 'All clubs'], ...state.clubs.map((club) => [club.id, club.name])]);
   const managed = state.clubs.filter((club) => role === 'organizer' && club.organizer_id === state.account.id);
-  byId('event-editor').hidden = !managed.length;
-  byId('catalog-layout').classList.toggle('manage-mode', managed.length > 0);
+  byId('new-event').hidden = !managed.length;
   setOptions(eventForm.elements.club_id, managed.map((club) => [club.id, club.name]));
 }
 
@@ -115,10 +115,13 @@ async function refresh() {
 }
 
 async function openPage(page) {
+  if (page === 'account' && !state.account && !state.config.demo_mode) page = 'login';
+  if ((page === 'login' || page === 'signup') && state.account) page = 'account';
+  if (page === 'signup' && state.config.signup_enabled === false) page = 'login';
   if ((page === 'registrations' && state.account?.role !== 'student')
       || (page === 'admin' && state.account?.role !== 'admin')
       || (page === 'outbox' && !state.config.demo_mode)
-      || (page === 'account' && state.config.demo_mode)) page = 'catalog';
+      || (['account', 'login', 'signup'].includes(page) && state.config.demo_mode)) page = 'catalog';
   state.page = page;
   for (const section of document.querySelectorAll('[data-page]')) section.hidden = section.dataset.page !== page;
   for (const control of document.querySelectorAll('[data-open]')) {
@@ -255,7 +258,8 @@ function catalogCard(event) {
   const account = state.account;
   if (!account || account.role === 'student' || state.config.demo_mode) {
     const register = button(account ? 'Register' : 'Sign in to register', (el) => {
-      if (!account) return openPage('account');
+      if (!account) return openPage('login');
+      if (!window.confirm(`Register for “${event.title}”?`)) return;
       return action(el, message, async () => {
         const result = await request(`/api/events/${event.id}/registrations`, { method: 'POST' });
         show(message, result.message);
@@ -298,8 +302,8 @@ function editEvent(event) {
   showCoverPreview(cover || categoryImage(event.category));
   byId('create-heading').textContent = 'Edit event';
   byId('save-event').textContent = 'Save changes';
-  byId('cancel-edit').hidden = false;
   show(byId('create-message'), '');
+  if (!byId('event-editor').open) byId('event-editor').showModal();
   eventForm.elements.title.focus();
 }
 
@@ -310,7 +314,7 @@ function stopEditing() {
   showCoverPreview(null);
   byId('create-heading').textContent = 'Create event';
   byId('save-event').textContent = 'Create event';
-  byId('cancel-edit').hidden = true;
+  if (byId('event-editor').open) byId('event-editor').close();
   show(byId('create-message'), '');
 }
 
@@ -428,6 +432,13 @@ byId('next-page').addEventListener('click', () => {
   loadEvents();
 });
 byId('cancel-edit').addEventListener('click', stopEditing);
+byId('close-event').addEventListener('click', stopEditing);
+byId('event-editor').addEventListener('cancel', stopEditing);
+byId('new-event').addEventListener('click', () => {
+  stopEditing();
+  byId('event-editor').showModal();
+  eventForm.elements.title.focus();
+});
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 let previewUrl = null;
@@ -485,6 +496,7 @@ eventForm.addEventListener('submit', (event) => {
     return;
   }
   action(byId('save-event'), status, async () => {
+    if (!window.confirm(id ? 'Save changes to this event?' : 'Create this event?')) return;
     const saved = await request(id ? `/api/events/${id}` : '/api/events', {
       method: id ? 'PUT' : 'POST', body,
     });
@@ -497,7 +509,7 @@ eventForm.addEventListener('submit', (event) => {
     }
     await loadMedia();
     stopEditing();
-    show(status, (id ? 'Event updated.' : 'Event created.') + note, !note);
+    show(byId('page-message'), (id ? 'Event updated.' : 'Event created.') + note, !note);
     await loadCategories();
     await loadEvents();
   });
