@@ -139,12 +139,34 @@ A module uses another module only through its service (see selected architecture
 
 ## Architecture documents
 
+- [Architecture overview, changes since Milestone 3, team contributions](docs/architecture.md)
 - [Container diagram](docs/architecture/container-diagram.md)
+- [Component diagram (Notifications)](docs/architecture/component-diagram.md)
+- [Deployment diagram](docs/architecture/deployment-diagram.md)
 - [Context diagram](docs/architecture/context-diagram.md)
 - [Selected architecture](docs/architecture/selected-architecture.md)
 - [Class diagram of the implemented flow](docs/architecture/class-diagram.md)
-- [ADR-001: notification outbox](docs/adr/ADR-001-notification-outbox.md)
-- [ADR-002: one registration per student](docs/adr/ADR-002-one-registration-per-student.md)
+- ADRs: [ADR-001 notification outbox](docs/adr/ADR-001-notification-outbox.md),
+  [ADR-002 one registration per student](docs/adr/ADR-002-one-registration-per-student.md),
+  [ADR-003 notification channel configuration](docs/adr/ADR-003-notification-channel-configuration.md),
+  [ADR-004 Media module and file storage](docs/adr/ADR-004-media-module-and-file-storage.md)
+- [Deployment instructions](docs/deployment.md)
+- [Testing](docs/testing.md)
+- [Security plan](docs/security.md)
+- [Observability plan](docs/observability.md)
+
+## Technologies
+
+Python 3.10+, FastAPI, Uvicorn, SQLite, plain HTML/CSS/JavaScript modules, pytest, httpx (test client),
+Telegram Bot API and SMTP for notifications.
+
+## Known limitations
+
+- SQLite and one server process: fine for one university, but it does not scale to several servers.
+- Each user gets a notification through one channel only (Telegram if linked, otherwise e-mail).
+- No waiting list: when an event is full, students cannot queue for a freed seat (planned next).
+- Pages have no own URLs (single-page app), so a page such as sign-up cannot be bookmarked.
+- Real Telegram and e-mail delivery need the team's bot token and mailbox in `.env`.
 
 ## Repository structure
 
