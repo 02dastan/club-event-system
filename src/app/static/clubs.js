@@ -5,7 +5,7 @@ function element(tag, text = '', className = '') {
   return node;
 }
 
-export function initClubs({ request, getState, openAdmin }) {
+export function initClubs({ request, getState, openAdmin, clubBadge }) {
   const page = document.getElementById('clubs-page');
   page.classList.add('panel');
   const heading = element('h2', 'Clubs');
@@ -37,8 +37,13 @@ export function initClubs({ request, getState, openAdmin }) {
 
     let memberships = new Set();
     list.replaceChildren(...clubs.map((club) => {
-      const card = element('article', '', 'event');
-      card.append(element('h3', club.name));
+      const card = element('article', '', 'event club-card');
+      const header = element('div', '', 'club-header');
+      const badge = element('span', '', 'club-badge large');
+      badge.setAttribute('aria-hidden', 'true');
+      clubBadge(badge, club);
+      header.append(badge, element('h3', club.name));
+      card.append(header);
       if (club.description) card.append(element('p', club.description, 'event-description'));
       card.dataset.clubId = club.id;
       return card;
@@ -140,6 +145,7 @@ export function initClubs({ request, getState, openAdmin }) {
           remove.type = 'button';
           remove.setAttribute('aria-label', `Remove ${member.name} from ${club.name}`);
           remove.addEventListener('click', async () => {
+            if (!window.confirm(`Remove ${member.name} from ${club.name}?`)) return;
             remove.disabled = true;
             show(message, '');
             try {

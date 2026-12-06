@@ -45,10 +45,14 @@ function button(label, action) {
   return element;
 }
 
+function confirmAction(message) {
+  return window.confirm(message);
+}
+
 export function initAccounts({request, refresh, getState, openPage}) {
-  document.getElementById('account-page').innerHTML = `
-    <div id="account-guest" class="workspace manage-mode">
-      <section class="panel" aria-labelledby="signin-heading">
+  document.getElementById('login-page').innerHTML = `
+    <div class="workspace">
+      <section class="panel auth-panel" aria-labelledby="signin-heading">
         <h2 id="signin-heading">Sign in</h2>
         <form id="login-form" class="create-form">
           <label>Email <input name="email" type="email" autocomplete="username" maxlength="254" required></label>
@@ -56,8 +60,13 @@ export function initAccounts({request, refresh, getState, openPage}) {
           <button type="submit">Sign in</button>
         </form>
         <p id="login-message" class="message" role="status"></p>
+        <p id="signup-link" class="auth-switch">Don't have an account? <button type="button" class="text-button" data-open="signup">Create an account</button></p>
       </section>
-      <section id="signup-panel" class="panel" aria-labelledby="signup-heading">
+    </div>
+  `;
+  document.getElementById('signup-page').innerHTML = `
+    <div class="workspace">
+      <section id="signup-panel" class="panel auth-panel" aria-labelledby="signup-heading">
         <h2 id="signup-heading">Create an account</h2>
         <form id="signup-form" class="create-form">
           <label>Name <input name="name" autocomplete="name" maxlength="100" required></label>
@@ -67,8 +76,11 @@ export function initAccounts({request, refresh, getState, openPage}) {
           <button type="submit">Create account</button>
         </form>
         <p id="signup-message" class="message" role="status"></p>
+        <p class="auth-switch">Already have an account? <button type="button" class="text-button" data-open="login">Sign in</button></p>
       </section>
     </div>
+  `;
+  document.getElementById('account-page').innerHTML = `
     <div id="account-member" class="workspace manage-mode" hidden>
       <section class="panel" aria-labelledby="account-heading">
         <h2 id="account-heading">Your account</h2>
@@ -88,6 +100,7 @@ export function initAccounts({request, refresh, getState, openPage}) {
           <button id="telegram-connect" type="button" hidden>Link Telegram</button>
           <button id="telegram-unlink" type="button" class="secondary" hidden>Switch to email</button>
           <button id="telegram-refresh" type="button" class="secondary" hidden>Check link status</button>
+          <button id="notification-test" type="button" class="secondary" hidden>Send test message</button>
         </div>
         <p id="telegram-instructions" hidden>
           Open the bot and press Start to finish linking.
@@ -121,19 +134,27 @@ export function initAccounts({request, refresh, getState, openPage}) {
           </form>
           <p id="settings-message" class="message" role="status"></p>
         </section>
-        <section class="panel" aria-labelledby="club-editor-heading">
-          <h2 id="club-editor-heading">Create club</h2>
+        <section class="panel"><h2>Clubs</h2><div class="button-row club-action"><button id="new-club" type="button">Create club</button></div></section>
+        <dialog id="club-dialog" class="panel editor-dialog" aria-labelledby="club-editor-heading">
+          <div class="dialog-heading"><h2 id="club-editor-heading">Create club</h2><button id="close-club" type="button" class="secondary" aria-label="Close club form">Close</button></div>
           <form id="club-editor" class="create-form">
             <label>Club name <input name="name" maxlength="160" required></label>
             <label>Club description <textarea name="description" maxlength="4000"></textarea></label>
             <label>Club organizer <select name="organizer_id" required></select></label>
+            <div class="image-field">
+              <img id="logo-preview" class="logo-preview" alt="" hidden>
+              <label>Club logo (JPG, PNG or WebP, up to 5 MB)
+                <input name="logo" type="file" accept="image/jpeg,image/png,image/webp">
+              </label>
+              <label id="remove-logo-row" class="check" hidden><input name="remove_logo" type="checkbox"> Remove the current logo</label>
+            </div>
             <div class="button-row">
               <button type="submit">Create club</button>
-              <button id="cancel-club-edit" type="button" class="secondary" hidden>Cancel edit</button>
+              <button id="cancel-club-edit" type="button" class="secondary">Cancel</button>
             </div>
           </form>
           <p id="club-editor-message" class="message" role="status"></p>
-        </section>
+        </dialog>
       </div>
     </div>
   `;
@@ -158,13 +179,18 @@ export function initAccounts({request, refresh, getState, openPage}) {
     clubEditor.elements.description.value = club?.description ?? '';
     clubEditor.elements.organizer_id.value = club ? String(club.organizer_id) : '';
     clubEditor.querySelector('button[type="submit"]').textContent = club ? 'Save club' : 'Create club';
-    $('cancel-club-edit').hidden = !club;
+    clubEditor.elements.logo.value = '';
+    clubEditor.elements.remove_logo.checked = false;
+    const logo = club ? getState().media.clubs[club.id] : null;
+    $('remove-logo-row').hidden = !logo;
+    showLogoPreview(logo);
     status(clubMessage, '');
   }
 
   function editClub(club) {
     renderClubEditor(club);
     if (getState().page !== 'admin') openPage('admin');
+    if (!$('club-dialog').open) $('club-dialog').showModal();
     clubEditor.elements.name.focus();
   }
 
@@ -195,7 +221,8 @@ export function initAccounts({request, refresh, getState, openPage}) {
     $('telegram-link').href = url.href;
     $('telegram-instructions').hidden = false;
     const minutes = Math.ceil(link.expires_in / 60);
-    status(telegramMessage, `The link expires in ${minutes} minutes.`);
+    status(telegramMessage, `The link expires in ${minutes} minutes. This page updates after you press Start.`);
+    watchTelegramLink(revision, Date.now() + link.expires_in * 1000);
   });
 
   $('telegram-unlink').onclick = event => run(event.currentTarget, telegramMessage, async () => {
@@ -206,40 +233,112 @@ export function initAccounts({request, refresh, getState, openPage}) {
 
   $('telegram-refresh').onclick = event => run(event.currentTarget, telegramMessage, () => loadTelegram(revision));
 
+  $('notification-test').onclick = event => run(event.currentTarget, telegramMessage, async () => {
+    const result = await request('/api/notifications/test', {method: 'POST'});
+    status(telegramMessage, result.channel === 'telegram'
+      ? 'Test message sent. Check the bot chat in Telegram.'
+      : 'Test message sent. Check your inbox, and the spam folder if it is not there.');
+  });
+
+  let linkWatch = null;
+
+  function watchTelegramLink(currentRevision, until) {
+    clearTimeout(linkWatch);
+    const check = async () => {
+      if (currentRevision !== revision || Date.now() > until) return;
+      const linked = await loadTelegram(currentRevision).catch(() => false);
+      if (linked) {
+        status(telegramMessage, 'Telegram is linked. Your notifications will come to the bot chat.');
+      } else {
+        linkWatch = setTimeout(check, 3000);
+      }
+    };
+    linkWatch = setTimeout(check, 3000);
+  }
+
+  function channelText(telegram) {
+    if (telegram.linked) {
+      return telegram.channel_ready
+        ? 'Telegram is linked as your notification channel.'
+        : 'Telegram is linked, but Telegram delivery is turned off on this server.';
+    }
+    return telegram.channel_ready
+      ? 'Your account email is your notification channel.'
+      : 'Your account email is your notification channel, but e-mail delivery is not set up on this server yet.';
+  }
+
   async function loadTelegram(currentRevision) {
     const state = $('telegram-state');
     try {
       const telegram = await request('/api/notifications/telegram');
-      if (currentRevision !== revision) return;
-      state.textContent = telegram.linked
-        ? 'Telegram is linked as your notification channel.'
-        : 'Your account email is your notification channel.';
+      if (currentRevision !== revision) return false;
+      state.textContent = channelText(telegram);
       $('telegram-connect').hidden = !telegram.enabled || telegram.linked;
       $('telegram-unlink').hidden = !telegram.enabled || !telegram.linked;
       $('telegram-refresh').hidden = !telegram.enabled || telegram.linked;
+      $('notification-test').hidden = !telegram.channel_ready;
       if (telegram.linked || !telegram.enabled) $('telegram-instructions').hidden = true;
+      if (telegram.linked) clearTimeout(linkWatch);
+      return telegram.linked;
     } catch (error) {
-      if (currentRevision !== revision) return;
+      if (currentRevision !== revision) return false;
       state.textContent = error.message;
       $('telegram-refresh').hidden = false;
+      return false;
     }
   }
 
   submit(settings, $('settings-message'), async data => {
+    if (data.signup_enabled === 'false' && !confirmAction('Close account sign-up for new users?')) return;
     await request('/api/admin/settings', {method: 'PATCH', body: {signup_enabled: data.signup_enabled === 'true'}});
     await refresh();
     status($('settings-message'), 'Settings saved.');
   });
 
-  submit(clubEditor, clubMessage, async data => {
+  let logoUrl = null;
+
+  function showLogoPreview(src) {
+    if (logoUrl) URL.revokeObjectURL(logoUrl);
+    logoUrl = null;
+    const preview = $('logo-preview');
+    preview.hidden = !src;
+    if (src) preview.src = src;
+    else preview.removeAttribute('src');
+  }
+
+  clubEditor.elements.logo.addEventListener('change', () => {
+    const file = clubEditor.elements.logo.files[0];
+    if (!file) return;
+    showLogoPreview(null);
+    logoUrl = URL.createObjectURL(file);
+    $('logo-preview').src = logoUrl;
+    $('logo-preview').hidden = false;
+    clubEditor.elements.remove_logo.checked = false;
+  });
+
+  submit(clubEditor, clubMessage, async ({logo, remove_logo: removeLogo, ...data}) => {
+    const file = logo instanceof File && logo.size ? logo : null;
+    if (file && file.size > 5 * 1024 * 1024) throw new Error('The logo must be 5 MB or smaller.');
     const path = editingClub ? `/api/clubs/${editingClub.id}` : '/api/clubs';
     const method = editingClub ? 'PUT' : 'POST';
-    await request(path, {method, body: {...data, organizer_id: Number(data.organizer_id)}});
+    const club = await request(path, {method, body: {...data, organizer_id: Number(data.organizer_id)}});
+    let note = '';
+    try {
+      if (file) await request(`/api/clubs/${club.id}/logo`, {method: 'PUT', body: file});
+      else if (removeLogo) await request(`/api/clubs/${club.id}/logo`, {method: 'DELETE'});
+    } catch (error) {
+      note = ` The logo was not saved: ${error.message}`;
+    }
     renderClubEditor(null);
+    $('club-dialog').close();
     await refresh();
-    status(clubMessage, method === 'POST' ? 'Club created.' : 'Club updated.');
+    status(adminMessage, (method === 'POST' ? 'Club created.' : 'Club updated.') + note, !note);
   });
-  $('cancel-club-edit').onclick = () => renderClubEditor(null);
+  function closeClubEditor() { $('club-dialog').close(); renderClubEditor(null); }
+  $('new-club').onclick = () => { renderClubEditor(null); $('club-dialog').showModal(); clubEditor.elements.name.focus(); };
+  $('close-club').onclick = closeClubEditor;
+  $('cancel-club-edit').onclick = closeClubEditor;
+  $('club-dialog').addEventListener('cancel', () => renderClubEditor(null));
 
   function adminCard(user, currentUser) {
     const card = document.createElement('article');
@@ -257,6 +356,7 @@ export function initAccounts({request, refresh, getState, openPage}) {
       actions.className = 'button-row';
       for (const [approved, label] of [[true, 'Approve'], [false, 'Decline']]) {
         actions.append(button(label, event => run(event.currentTarget, adminMessage, async () => {
+          if (!confirmAction(`${label} this organizer request?`)) return;
           await request(`/api/admin/organizer-requests/${user.id}`, {method: 'PATCH', body: {approved}});
           await refresh();
           status(adminMessage, approved ? 'Organizer approved.' : 'Request declined.');
@@ -283,6 +383,7 @@ export function initAccounts({request, refresh, getState, openPage}) {
       label.append(select);
       form.append(label, save);
       submit(form, adminMessage, async data => {
+        if (!confirmAction(`Change ${user.name}'s role to ${roleName(data.role)}?`)) return;
         await request(`/api/admin/users/${user.id}`, {method: 'PATCH', body: data});
         await refresh();
         status(adminMessage, 'Role updated.');
@@ -332,10 +433,8 @@ export function initAccounts({request, refresh, getState, openPage}) {
       renderClubEditor(null);
     }
     $('account-demo-hint').hidden = !demoMode || !!account;
-    $('account-guest').hidden = !!account || !!demoMode;
     $('account-member').hidden = !account;
-    $('signup-panel').hidden = config?.signup_enabled === false;
-    $('account-guest').classList.toggle('manage-mode', !$('signup-panel').hidden);
+    $('signup-link').hidden = config?.signup_enabled === false;
     if (!account) return;
     $('account-name').textContent = `${account.name} · ${roleName(account.role)}`;
     $('account-email').textContent = account.email;

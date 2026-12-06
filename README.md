@@ -77,18 +77,39 @@ The [API reference](http://127.0.0.1:8000/docs) lists the endpoints. Use HTTPS f
 
 ### Telegram and e-mail delivery
 
-| Environment variable | Purpose |
-|---|---|
-| `SMTP_HOST` | SMTP relay for students with no Telegram link. |
-| `SMTP_PORT` | Relay port, with `25` as the default. |
-| `SMTP_FROM` | Sender address accepted by the relay. The default is `events@sdu.edu.kz`. |
-| `TELEGRAM_BOT_TOKEN` | Token for the project bot, supplied through the environment. |
-| `TELEGRAM_BOT_USERNAME` | Bot username used to generate the link from the account screen. |
+Copy `.env.example` to `.env` and fill in the channels you want, then restart the server. `.env` is in
+`.gitignore`. [docs/notifications-setup.md](docs/notifications-setup.md) explains how to create the bot and a
+Gmail app password.
 
-Configure the channels you want to use. In the normal app, the worker polls and dispatches automatically on a
-60-second interval. Run one application worker for the notification dispatcher. To receive Telegram messages,
-generate a link in the account screen, open it, and press **Start** in the bot chat within 10 minutes. E-mail
-delivery requires an SMTP relay. The account screen also lets a user unlink Telegram and return to e-mail.
+| Variable | Purpose |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Token from @BotFather. The server reads the bot username from it. |
+| `TELEGRAM_BOT_USERNAME` | Optional bot username, without `@`. |
+| `SMTP_HOST`, `SMTP_PORT` | Mail server, for example `smtp.gmail.com` and `587`. The default port is `587`. |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Mailbox that sends the e-mails. Gmail needs an app password. |
+| `SMTP_SECURITY` | `starttls`, `ssl` or `none`. Chosen from the port when empty (465 is SSL, 25 is none). |
+| `SMTP_FROM`, `SMTP_FROM_NAME` | Sender address and name. The address defaults to `SMTP_USERNAME`. |
+| `NOTIFICATION_INTERVAL_SECONDS` | How often pending messages are sent. The default is 15. |
+| `TELEGRAM_POLL_SECONDS` | How often Telegram linking is checked. The default is 3. |
+
+At start-up the console shows which channels are on. A user who linked Telegram gets messages in the bot
+chat; everyone else gets e-mail. To link Telegram, press **Link Telegram** on the account page, open the
+link within 10 minutes and press **Start**; the bot confirms in the chat. **Send test message** on the
+account page sends a message to your own channel right away. Run one application worker for the
+notification dispatcher.
+
+### Images
+
+Organizers add a cover image when they create or edit an event, and administrators or club organizers add a
+club logo in the club editor. JPG, PNG and WebP files up to 5 MB are accepted; the server checks the file
+contents, not only the name. Uploaded files are stored next to the database, in `club_events_uploads/`
+(ignored by git), or in the folder set by `CLUB_EVENTS_UPLOADS`.
+
+An event with no cover shows a photo for its category (workshop, talk, competition, hackathon, meetup,
+sports, music, arts, or a general one). A club with no logo shows its first letter. These photos and the home
+page banner are openly licensed (CC BY 2.0 and CC0); authors and links are in
+[src/app/static/img/CREDITS.md](src/app/static/img/CREDITS.md) and under **Photo credits** at the bottom of
+the page.
 
 ### Run the tests
 

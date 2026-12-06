@@ -38,9 +38,16 @@
 <main class="shell">
   <p id="page-message" class="message" role="status"></p>
   <section data-page="catalog">
+    <div class="hero">
+      <img class="hero-image" src="/static/img/hero.jpg" alt="SDU University main building in winter" width="1600" height="600" fetchpriority="high">
+      <div class="hero-text">
+        <p class="hero-title">Discover SDU club events</p>
+        <p>Workshops, talks, competitions and meetups from student clubs, all in one place.</p>
+      </div>
+    </div>
     <div id="catalog-layout" class="workspace">
       <section class="panel" aria-labelledby="catalog-heading">
-        <h2 id="catalog-heading">Events</h2>
+        <div class="page-heading"><h2 id="catalog-heading">Events</h2><button type="button" id="new-event" hidden>Create event</button></div>
         <form id="filters" class="filters" role="search" aria-label="Event catalog">
           <label class="search">Search events
             <input id="search" name="q" type="search" maxlength="200" placeholder="Title, description or venue">
@@ -65,8 +72,8 @@
         </div>
       </section>
 
-      <section id="event-editor" class="panel" aria-labelledby="create-heading" hidden>
-        <h2 id="create-heading">Create event</h2>
+      <dialog id="event-editor" class="panel editor-dialog" aria-labelledby="create-heading">
+        <div class="dialog-heading"><h2 id="create-heading">Create event</h2><button type="button" class="secondary" id="close-event" aria-label="Close event form">Close</button></div>
         <form id="create" class="create-form">
           <label>Hosting club <select name="club_id" required></select></label>
           <label>Title <input name="title" maxlength="200" required></label>
@@ -75,13 +82,20 @@
           <label>Venue <input name="venue" required></label>
           <label>Category <input name="category" value="Workshop" required></label>
           <label>Capacity <input name="capacity" type="number" min="1" value="30" required></label>
+          <div class="image-field">
+            <img id="cover-preview" class="cover-preview" alt="" hidden>
+            <label>Cover image (JPG, PNG or WebP, up to 5 MB)
+              <input name="cover" type="file" accept="image/jpeg,image/png,image/webp">
+            </label>
+            <label id="remove-cover-row" class="check" hidden><input name="remove_cover" type="checkbox"> Remove the current cover</label>
+          </div>
           <div class="button-row">
             <button type="submit" id="save-event">Create event</button>
-            <button type="button" class="secondary" id="cancel-edit" hidden>Stop editing</button>
+            <button type="button" class="secondary" id="cancel-edit">Cancel</button>
           </div>
         </form>
         <p id="create-message" class="message" role="status"></p>
-      </section>
+      </dialog>
     </div>
   </section>
 
@@ -92,6 +106,8 @@
   </section>
 
   <section data-page="clubs" id="clubs-page" hidden></section>
+  <section data-page="login" id="login-page" hidden></section>
+  <section data-page="signup" id="signup-page" hidden></section>
   <section data-page="account" id="account-page" hidden></section>
   <section data-page="admin" id="admin-page" hidden></section>
 
@@ -110,11 +126,22 @@
   </section>
 </main>
 
+<footer class="site-footer">
+  <div class="shell">
+    <details>
+      <summary>Photo credits</summary>
+      <p>Photos from Flickr via <a href="https://openverse.org" rel="noopener noreferrer" target="_blank">Openverse</a>, used under CC BY 2.0 and CC0.</p>
+      <ul id="photo-credits"></ul>
+    </details>
+  </div>
+</footer>
+
 <template id="event-card">
   <article class="event">
+    <img class="event-cover" alt="" loading="lazy" width="960" height="540">
     <span class="category"></span>
     <h3></h3>
-    <p class="event-details"><time></time><br><span class="venue"></span><br><span class="host"></span></p>
+    <p class="event-details"><time></time><br><span class="venue"></span><br><span class="host"><span class="club-badge" aria-hidden="true"></span><span class="host-name"></span></span></p>
     <p class="event-description" hidden></p>
     <div class="button-row"></div>
     <p class="message registration-message" role="status"></p>

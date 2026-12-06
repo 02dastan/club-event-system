@@ -3,3 +3,10 @@ __pycache__/
 *.db
 .venv/
 venv/
+*.db-wal
+*.db-shm
+*.db-journal
+.env
+.env.*
+!.env.example
+*_uploads/

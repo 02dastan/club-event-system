@@ -3,7 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.notifications.sender import DeliveryError, SmtpAdapter, TelegramAdapter
+from app.notifications.sender import DeliveryError, SmtpAdapter, TelegramAdapter, plain_text
 from conftest import STUDENT_ONE, STUDENT_TWO, FakeNotificationSender, event_body, ORGANIZER
 
 
@@ -92,8 +92,9 @@ def test_smtp_adapter_builds_email_and_wraps_errors():
     smtp = FakeSmtp()
     SmtpAdapter(lambda: smtp, "events@sdu.edu.kz").send("student2@example.com", "Hello")
     msg = smtp.messages[0]
-    assert (msg["To"], msg["From"], msg.get_content().strip()) == \
-        ("student2@example.com", "events@sdu.edu.kz", "Hello")
+    assert (msg["To"], msg["From"]) == ("student2@example.com", "events@sdu.edu.kz")
+    assert plain_text(msg).startswith("Hello\n")
+    assert "Hello" in msg.get_body(("html",)).get_content()
 
     with pytest.raises(DeliveryError, match="SMTP"):
         SmtpAdapter(lambda: FakeSmtp(fail=True), "events@sdu.edu.kz").send("x@example.com", "Hi")
